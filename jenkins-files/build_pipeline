@@ -23,7 +23,7 @@ pipeline {
     stages {
         stage('build') {
             steps {
-                // build 失败仍继续到 verify，保留评论上传
+                // build 失败仍继续到 verify（verify 会跳过依赖构建产物的 license/oecp/abi 检查），保留评论上传
                 catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
                     withCredentials([
                         string(credentialsId: 'OPENEULER_BOT_TOKEN_READ',  variable: 'gitcodeTokenRead'),
@@ -63,6 +63,12 @@ pipeline {
                             set +x
                         '''
                     }
+                }
+            }
+            post {
+                failure {
+                    // 打失败标记（含编译前的基础设施失败），供 verify 跳过依赖构建产物的 license/oecp/abi 检查
+                    sh 'touch "$WORKSPACE/.ci_build_failed"'
                 }
             }
         }
