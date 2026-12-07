@@ -43,8 +43,8 @@ pipeline {
                             rm -rf ${shell_path} ${shell_pathoe}
                             mkdir -p ${shell_path} ${shell_pathoe}
 
-                            git clone --depth=1 https://gitcode.com/openeuler/openeuler-jenkins.git ${shell_pathoe}
-                            git clone --depth=1 https://gitcode.com/openeuler/A-guard.git ${shell_path}
+                            git clone --depth=1 https://atomgit.com/openeuler/openeuler-jenkins.git ${shell_pathoe}
+                            git clone --depth=1 https://atomgit.com/openeuler/A-guard.git ${shell_path}
 
                             # 64k 变体仅特定分支支持；不支持时写跳过标记，供 install/verify 短路
                             if [[ "${variant:-}" == "64k" ]]; then
