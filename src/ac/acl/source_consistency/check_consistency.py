@@ -105,16 +105,9 @@ class CheckSourceConsistency(BaseCheck):
         """
         从文件列表或者url中获取包名
         """
-        files = os.popen("ls -S {0} |grep -v '\\.spec' |grep -v '\\.yaml' |grep -v '\\.patch' |grep -v '\\.md' |"
-                         "head -n 1".format(self._work_dir)).read()
-        if files == "":
-            return ""
-        if " " not in files:
-            return files
-        package_name = files.split()[0]
-        if package_name == "":
-            package_name = os.path.basename(url)
-        return package_name
+        with os.popen("ls -S {0} |grep -v '\\.spec' |grep -v '\\.yaml' |grep -v '\\.patch' |grep -v '\\.md' |"
+                      "head -n 1".format(self._work_dir)) as files:
+            return files.readline().rstrip("\n")
 
     def get_native_sha256sum_again(self, repo):
         base_path = os.getcwd()
