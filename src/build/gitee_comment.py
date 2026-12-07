@@ -446,30 +446,16 @@ class Comment(object):
         build result check
         :return:
         """
-        # Aborted or not-triggered jobs cause FAILED (riscv64 stays non-blocking
-        # to match the original filter_no_success semantics)
-        blocking_aborted = [j for j in self._missing_arches + self._aborted_arches
-                            if "riscv64" not in j]
-        if blocking_aborted:
+        # Aborted or not-triggered jobs cause FAILED
+        if self._missing_arches + self._aborted_arches:
             logger.warning("build result: FAILED due to missing/aborted jobs "
                            "(missing=%s, aborted=%s)",
                            self._missing_arches, self._aborted_arches)
             return FAILED
 
-        def filter_no_success(arch):
-            results = []
-            for build in self._compile_builds:
-                if not build or not build.get("url"):
-                    continue
-                name = JenkinsProxy.get_job_path_from_job_url(build["url"])
-                result = ACResult.get_instance(build["result"])
-                if arch in name and result != SUCCESS:
-                    continue
-                results.append(result)
-            return results
-
-        build_result = sum(filter_no_success('riscv64'), SUCCESS)
-        # build_result = sum([ACResult.get_instance(build["result"]) for build in self._compile_builds], SUCCESS)
+        build_result = sum([ACResult.get_instance(build["result"])
+                            for build in self._compile_builds
+                            if build and build.get("url")], SUCCESS)
         return build_result
 
     def check_ac_result(self):
@@ -1053,15 +1039,11 @@ class Comment(object):
             single_build_result = build["result"]
         if check_item_info and check_item_info.get("check_install").lower() not in ("success", "skipped"):
             self.check_install_result = False
-            if 'riscv64' in arch:
-                self.check_install_result = True
         # license 判定：仅显式 failed 才置 False。
         # exclude（A-guard 白名单仓豁免，license 检查必然失败的 repo）等同通过，
         # 不阻断 ci_failed / ci_block_force_merge，表格渲染为EXCLUDE。
         if check_item_info and check_item_info.get("check_license").lower() not in ("success", "skipped", "exclude"):
             self.check_license_result = False
-            if 'riscv64' in arch:
-                self.check_license_result = True
         logger.info(f"single_build_result:{single_build_result}")
         logger.info(f"check_item_info:{check_item_info}")
         # 收集所有 per-spec support_arch 信息
@@ -1129,9 +1111,6 @@ class Comment(object):
             else:
                 ac_result = ACResult.get_instance(single_build_result)
                 item_num = len(check_item_info) - list(check_item_info.values()).count(None) + 1
-        if arch in 'riscv64' and ac_result != SUCCESS:
-            ac_result = ACResult.get_instance(1)
-
         comments.append("<tr><td rowspan={}>{}</td> <td>{}</td> <td>{}<strong>{}</strong></td> <td></td> " \
                 "<td rowspan={}><a href=\"{}\">#{}</a></td></tr>".format(
             item_num, arch, "check_build", ac_result.emoji, ac_result.hint, item_num,
@@ -1358,8 +1337,8 @@ if "__main__" == __name__:
     # ci_block_force_merge：必须通过的检查（check_lfs/check_sca/license）任一失败
     # 则打此标签禁止强制合 PR，全部通过则清理。comment job 是唯一能同时看到三项
     # 结果的汇总点——check_lfsconfig/check_sca 结果在 env ACL（AC job 注入），
-    # license 在 comment_build 渲染的 check_license_result（任一架构失败即 False；
-    # riscv64 豁免与数据缺失视为 failed，均沿用既有 ci_failed 判定语义）。
+    # license 在 comment_build 渲染的 check_license_result（任一架构失败即 False，
+    # 数据缺失视为 failed，均沿用既有 ci_failed 判定语义）。
     must_go_failed = False
     for ac_item in comment.get_acl():
         if ac_item.get("name") in ("check_lfsconfig", "check_sca") and ac_item.get("result") == 2:
