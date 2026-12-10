@@ -157,6 +157,35 @@ class _FlakyRecorder(object):
 
 
 def test_handle_tags_of_pr_retries_on_transient_failure(monkeypatch):
+    """直接调用 handle_tags_of_pr：瞬时失败（如限流）时按上限重试，最终成功。"""
+    rec = _FlakyRecorder(failures_before_success=2)
+    monkeypatch.setattr(atomgit_proxy, "do_requests", rec)
+    monkeypatch.setattr(atomgit_proxy.time, "sleep", lambda *_: None)
+
+    proxy = AtomgitProxy("owner", "repo", write_token="write-token")
+
+    assert proxy.handle_tags_of_pr("POST", 1, "ci_successful") is True
+    assert len(rec.calls) == 3
+    for call in rec.calls:
+        assert call["method"] == "post"
+        assert call["data"].headers == {"Authorization": "Bearer write-token"}
+
+
+def test_handle_tags_of_pr_returns_false_after_retries_exhausted(monkeypatch):
+    """直接调用 handle_tags_of_pr：持续失败时按次数上限退出并返回 False。"""
+    rec = _FlakyRecorder(failures_before_success=99)
+    monkeypatch.setattr(atomgit_proxy, "do_requests", rec)
+    monkeypatch.setattr(atomgit_proxy.time, "sleep", lambda *_: None)
+
+    proxy = AtomgitProxy("owner", "repo", write_token="write-token")
+
+    assert proxy.handle_tags_of_pr("DELETE", 1, "ci_failed") is False
+    assert len(rec.calls) == 3
+    assert rec.calls[0]["method"] == "delete"
+    assert rec.calls[0]["url"].endswith("/labels/ci_failed")
+
+
+def test_create_tags_of_pr_retries_on_transient_failure(monkeypatch):
     """瞬时失败（如限流）时重试，最终成功。"""
     rec = _FlakyRecorder(failures_before_success=2)
     monkeypatch.setattr(atomgit_proxy, "do_requests", rec)
@@ -170,7 +199,7 @@ def test_handle_tags_of_pr_retries_on_transient_failure(monkeypatch):
         assert call["data"].headers == {"Authorization": "Bearer write-token"}
 
 
-def test_handle_tags_of_pr_returns_false_after_retries_exhausted(monkeypatch):
+def test_delete_tag_of_pr_returns_false_after_retries_exhausted(monkeypatch):
     """持续失败时按次数上限退出并返回 False。"""
     rec = _FlakyRecorder(failures_before_success=99)
     monkeypatch.setattr(atomgit_proxy, "do_requests", rec)
