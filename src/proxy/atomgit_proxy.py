@@ -75,12 +75,13 @@ class AtomgitProxy(object):
             return False
         return True
 
-    def handle_tags_of_pr(self, oper, pr, *tags):
+    def handle_tags_of_pr(self, oper, pr, *tags, retries=3):
         """
         处理pr tag
         :param oper: http请求操作，post/put/delete
         :param pr: 本仓库PR的序数
         :param tags: 标签
+        :param retries: 请求失败时的最大尝试次数（网络抖动/限流需重试，避免标签静默丢失）
         :return: True成功，False失败
         """
         url = "{burl}/api/v5/repos/{owner}/{repo}/pulls/{number}/labels".format(
@@ -91,14 +92,17 @@ class AtomgitProxy(object):
         )
         if oper == "DELETE":
             url = url + "/{}".format(tags[0])
-            rs = do_requests("delete", url, RequestData(timeout=10, headers=self._headers("write")))
+            request_data = RequestData(timeout=10, headers=self._headers("write"))
         else:
-            rs = do_requests(oper.lower(), url,
-                             RequestData(body=list(tags), timeout=10, headers=self._headers("write")))
-        if rs != 0:
-            logger.warning("{oper} tags:{tags} failed".format(oper=oper, tags=tags))
-            return False
-        return True
+            request_data = RequestData(body=list(tags), timeout=10, headers=self._headers("write"))
+        for attempt in range(1, retries + 1):
+            rs = do_requests(oper.lower(), url, request_data)
+            if rs == 0:
+                return True
+            logger.warning("%s tags:%s failed (attempt %s/%s)", oper, tags, attempt, retries)
+            if attempt < retries:
+                time.sleep(2)
+        return False
 
     def create_tags_of_pr(self, pr, *tags):
         """

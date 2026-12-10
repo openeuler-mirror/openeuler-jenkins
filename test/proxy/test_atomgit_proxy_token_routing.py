@@ -140,3 +140,43 @@ def test_requests_do_not_carry_access_token(recorder):
     for call in recorder.calls:
         assert "access_token" not in call["url"]
         assert "access_token" not in json.dumps(call["data"].body, ensure_ascii=False)
+
+
+class _FlakyRecorder(object):
+    """前 N 次调用失败，之后成功。"""
+
+    def __init__(self, failures_before_success):
+        self.calls = []
+        self.failures_before_success = failures_before_success
+
+    def __call__(self, method, url, data=None):
+        self.calls.append({"method": method, "url": url, "data": data})
+        if len(self.calls) <= self.failures_before_success:
+            return 1
+        return 0
+
+
+def test_handle_tags_of_pr_retries_on_transient_failure(monkeypatch):
+    """瞬时失败（如限流）时重试，最终成功。"""
+    rec = _FlakyRecorder(failures_before_success=2)
+    monkeypatch.setattr(atomgit_proxy, "do_requests", rec)
+    monkeypatch.setattr(atomgit_proxy.time, "sleep", lambda *_: None)
+
+    proxy = AtomgitProxy("owner", "repo", write_token="write-token")
+
+    assert proxy.create_tags_of_pr(1, "ci_successful") is True
+    assert len(rec.calls) == 3
+    for call in rec.calls:
+        assert call["data"].headers == {"Authorization": "Bearer write-token"}
+
+
+def test_handle_tags_of_pr_returns_false_after_retries_exhausted(monkeypatch):
+    """持续失败时按次数上限退出并返回 False。"""
+    rec = _FlakyRecorder(failures_before_success=99)
+    monkeypatch.setattr(atomgit_proxy, "do_requests", rec)
+    monkeypatch.setattr(atomgit_proxy.time, "sleep", lambda *_: None)
+
+    proxy = AtomgitProxy("owner", "repo", write_token="write-token")
+
+    assert proxy.delete_tag_of_pr(1, "ci_failed") is False
+    assert len(rec.calls) == 3
