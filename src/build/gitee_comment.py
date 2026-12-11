@@ -1139,6 +1139,40 @@ class Comment(object):
                         check_item, check_result.emoji, check_result.hint))
                     arch_dict[check_item] = check_result.hint
 
+        # 逐 spec 追加构建结果备注行。
+        # 数据由 A-guard build 阶段写入（部分成功，或存在无构建结果的 target 包时才有该字段），
+        # 失败/无结果的包只在本行展示；build 失败时后续 install/license 已被流水线跳过。
+        partial_build = json_data.get("build_partial_success") if json_data else None
+        if partial_build:
+            success_packages = partial_build.get("packages") or []
+            failed_packages = partial_build.get("failed_packages") or []
+            no_result_packages = partial_build.get("no_result_packages") or []
+            build_result_parts = []
+            if success_packages:
+                build_result_parts.append(
+                    "{} 构建成功".format(
+                        "、".join(html_escape(p) for p in success_packages)
+                    )
+                )
+            if failed_packages:
+                build_result_parts.append(
+                    "{} 构建失败".format(
+                        "、".join(html_escape(p) for p in failed_packages)
+                    )
+                )
+            if no_result_packages:
+                build_result_parts.append(
+                    "{} 无构建结果".format(
+                        "、".join(html_escape(p) for p in no_result_packages)
+                    )
+                )
+            if build_result_parts:
+                comments.append(
+                    "<tr><td colspan=5>{}<strong>各 spec 构建结果</strong>：{}</td></tr>".format(
+                        "&#9888;", "；".join(build_result_parts)
+                    )
+                )
+
         # 多 spec 场景下追加 EXCLUDE 备注行
         if excluded_specs and len(excluded_specs) < len(changed_specs):
             exclude_hint = ACResult.get_instance("EXCLUDE")
