@@ -26,6 +26,12 @@ from src.proxy.git_proxy import GitProxy
 
 logger = logging.getLogger("ac")
 
+# ArtLFS 里的组织目录名与代码托管平台的组织名大小写不同，按 PR 所属组织映射
+_LFS_ORG_DIRS = {
+    "src-openeuler": "src-openEuler",
+    "src-openeuler-sig": "src-openeuler-sig",
+}
+
 
 class CheckLfsconfig(BaseCheck):
     """
@@ -55,9 +61,21 @@ class CheckLfsconfig(BaseCheck):
         logger.info(".lfsconfig found in PR diff, checking url ...")
         return self.start_check_with_order("lfsconfig")
 
+    def _get_expected_url(self):
+        """
+        按 PR 所属组织拼接期望的 LFS 地址
+
+        :return: 期望的 .lfsconfig lfs.url
+        """
+        common_args = getattr(self, "_kwargs", {}).get("common_args", {})
+        # community 是归一化后的 PR 归属组织（fork 仓也归到官方组织），优先于实际 owner
+        community = common_args.get("community") or common_args.get("owner") or "src-openeuler"
+        org_dir = _LFS_ORG_DIRS.get(community, "src-openEuler")
+        return "https://artlfs.openeuler.openatom.cn/%s/%s" % (org_dir, self._repo)
+
     def check_lfsconfig(self):
         lfsconfig_path = os.path.join(self._work_dir, ".lfsconfig")
-        expected_url = "https://artlfs.openeuler.openatom.cn/src-openEuler/%s" % self._repo
+        expected_url = self._get_expected_url()
 
         config = configparser.ConfigParser()
         try:
