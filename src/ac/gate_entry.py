@@ -169,7 +169,7 @@ def _comment_ai_summary(atomgit_proxy, ac_instance, pr_number, repo, target_bran
         logger.warning("[AI] AI summary failed (non-critical): %s", e)
 
 
-# 正式组织（src-openeuler / openeuler）直接命中；测试/fork 仓需在此登记映射，
+# 正式组织（src-openeuler / src-openeuler-sig / openeuler）直接命中；测试/fork 仓需在此登记映射，
 # 未列出的 owner 一律归入 src-openeuler（与 Jenkins 时代 AC 类内置归一化行为一致）
 # 当前字典的内容仅测试期间使用，后续可清空为空字典
 _COMMUNITY_MAPPING = {
@@ -186,12 +186,14 @@ def _normalize_community(owner, repo):
 
     Jenkins 时代仓库直接位于 src-openeuler/openeuler 组织下，owner == community；
     Action 场景仓库可能 fork 到个人/测试组织，需按映射表归一化。
+    src-openeuler-sig 与 src-openeuler 同等对待：保留原组织名供检查项使用，
+    加载 ac.yaml 配置时仍由 AC 层归一化到 src-openeuler。
 
     :param owner: 仓库实际 owner（API 调用用）
     :param repo: 仓库名
-    :return: community（src-openeuler / openeuler）
+    :return: community（src-openeuler / src-openeuler-sig / openeuler）
     """
-    if owner in ("src-openeuler", "openeuler"):
+    if owner in ("src-openeuler", "src-openeuler-sig", "openeuler"):
         return owner
     owner_mapping = _COMMUNITY_MAPPING.get(owner)
     if isinstance(owner_mapping, dict):
@@ -278,7 +280,7 @@ def main():
 
     # 规范化 community（用于 AC 框架加载检查项配置）
     #   - owner: 仓库实际 owner，用于 API 调用和 clone URL
-    #   - community: 检查项配置归属（src-openeuler/openeuler），用于 AC 框架
+    #   - community: 检查项配置归属（src-openeuler/src-openeuler-sig/openeuler），用于 AC 框架
     community = _normalize_community(owner, repo)
 
     # 抑制无关告警
